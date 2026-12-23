@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Linq.Expressions;
 using System.Reflection.Metadata.Ecma335;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
@@ -39,16 +40,17 @@ namespace guscript
 			call,
 
 			op_define,
-			op_add, op_sub, op_mul, op_div,
+			op,
 
-			open_f_brace, closed_f_brace,
-			open_brace, closed_brace,
+			l_brace, r_brace,
 			arrow_right,
 			arrow_left,
 
 			comma,
 
 			//function,
+
+			retuurn,
 
 			bool_false,
 			bool_true,
@@ -69,10 +71,10 @@ namespace guscript
 		{
 			{ ";", TokenType.semicolon},
 			{ ",", TokenType.comma},
-			{ "+", TokenType.op_add},
-			{ "-", TokenType.op_sub},
-			{ "*", TokenType.op_mul},
-			{ "/", TokenType.op_div},
+			{ "+", TokenType.op},
+			{ "-", TokenType.op},
+			{ "*", TokenType.op},
+			{ "/", TokenType.op},
 			{ "=", TokenType.op_define},
 
 			{ "++", TokenType.increment},
@@ -81,13 +83,14 @@ namespace guscript
 			{ "-=", TokenType.subto},
 
 			{ "if", TokenType.condition },
+			{ "return", TokenType.retuurn },
 
 			{ "local", TokenType.variable_defining },
 			{ "const", TokenType.variable_defining },
 			{ "function", TokenType.function_defining },
 
-			{ "{", TokenType.open_f_brace},
-			{ "}", TokenType.closed_f_brace},
+			{ "{", TokenType.l_brace},
+			{ "}", TokenType.r_brace},
 
 			{ "(", TokenType.l_paren},
 			{ ")", TokenType.r_paren},
@@ -132,9 +135,13 @@ namespace guscript
 			public bool ReadOnly = false;
 			public (
 				FunctionType functiontype, 
-				bool needs_args, VariableType[] expected_args, 
-				Func<Variable[],Variable> func, 
-				int region_link, VariableType returns) functioninfo;
+			//	bool needs_args, 
+				string[] expected_args, 
+				//string[] expected_g_args,
+				Func<Dictionary<string,Variable>,Variable> func, 
+				int region_link
+				//VariableType returns
+				) functioninfo;
 			
 			public Variable(VariableType type,string cont) { value = cont; Type = type; }
 		}
@@ -167,34 +174,39 @@ namespace guscript
 				ReadOnly = true,
 				Type = VariableType.function,
 				functioninfo = new(
-					FunctionType.csfunction, 
-					true, 
-					new VariableType[]{VariableType.any},
+					FunctionType.csfunction,
+				//	true,
+					new string[]{ "text"},
+					//Array.Empty<string>(),
 					(args) => {
-						about += $"\n{args[0].value}";
+						about += $"\n{args["text"].value}";
 						return new Variable(VariableType.nil,"");
-					}, 0, VariableType.nil
-				)
+					}, 0// VariableType.nil
+				){
+				},
+				value = "anon_csfunction__line"
 			}),
 			new("typeof",new Variable{
 				ReadOnly = true,
 				Type = VariableType.function,
 				functioninfo = new(
 					FunctionType.csfunction,
-					true,
-					new VariableType[]{VariableType.any},
+					//true,
+					new string[]{ "var" },
+					//Array.Empty<string>(),
 					(args) => {
 						//about += $"\n{args[0].value}";
 						//return new Variable(VariableType.nil,"");
-						return new Variable(VariableType.str,args[0].Type switch {
+						return new Variable(VariableType.str,args["var"].Type switch {
 							VariableType.num => "number",
 							VariableType.str => "string",
 							VariableType.function => "func",
 
 							_ => "unknown"
 						});
-					}, 0, VariableType.nil
-				)
+					}, 0 //VariableType.nil
+				),
+				value = "anon_csfunction__typeof"
 			}),
 		};
 		private void button1_Click(object sender, EventArgs e) 
@@ -215,7 +227,7 @@ namespace guscript
 
 			//regions = LexRegions(tokens.ToArray());
 			RegionLex(0);
-			Parse(0);
+			Parse(0, variables,out bool h);
 
 			richTextBox1.Text += $"\n{about}";
 		}
@@ -313,14 +325,14 @@ namespace guscript
 			int r = regions.Count - 1;
 
 			//List<int> children = new List<int>();
-			while (current_token < Tokens.Count && Tokens[current_token].Type != TokenType.closed_f_brace)
+			while (current_token < Tokens.Count && Tokens[current_token].Type != TokenType.r_brace)
 			{
-				if (Tokens[current_token].Type == TokenType.open_f_brace)
+				if (Tokens[current_token].Type == TokenType.l_brace)
 				{
 					current_token++;
 
 					var u = RegionLex(r);
-					//region.tokens.Add(new Token(TokenType.call,$"{u}"));
+					region.tokens.Add(new Token(TokenType.call,$"{u}"));
 
 					region.children.Add(u);
 				}
@@ -332,68 +344,31 @@ namespace guscript
 				}
 				//current_token++;
 			}
-			if (current_token < Tokens.Count && Tokens[current_token].Type == TokenType.closed_f_brace) current_token++;
+			if (current_token < Tokens.Count && Tokens[current_token].Type == TokenType.r_brace) current_token++;
 			return r;
 		}
-		/*public List<Variable> GetArgs(List<Token> tokens,ref int c, out bool res) { 
-			/*var args = new List<Variable>();
-			res = false;
-
-			while (c < tokens.Count && tokens[c].Type != TokenType.closed_brace) {
-				if (tokens[c].Type == TokenType.comma)
-				{
-					c++;
-					continue;
-				}
-
-				if (tokens[c].Type == TokenType.variable)
-				{
-					if (variables.ContainsKey(tokens[c].cont))
-					{
-						args.Add(variables[tokens[c].cont]);
-					}
-					else
-					{
-						ErrorAnn($"Unknown variable (pos {c})");
-						return args;
-					}
-				}
-				else if (tokens[c].Type == TokenType.str) 
-				{
-					args.Add(new Variable(VariableType.str, tokens[c].cont));
-
-				} else if (tokens[c].Type == TokenType.str) 
-				{
-					args.Add(new Variable(VariableType.num, tokens[c].cont));
-				}
-				else
-				{
-					ErrorAnn($"Unable to resolve variable type (pos {c}) --> '{tokens[c].cont}'");
-					return args;
-				}
-				c++;
-			}
-			c++;
-			res = true;
-			return args;
-		}*/
-		public Variable[] GetArgs(int region, ref int c, out bool m)
+		public Dictionary<string, Variable> GetArgs(int region, ref int c, Variable v, out bool m)
 		{
 			m = true;
 			var r = regions[region];
 			var tokens = r.tokens;
 
 			var nil = new Variable(VariableType.nil, "");
-			var args = new List<Variable>();
+			var args = new Dictionary<string,Variable>();
 			c++;
 
-			while (c < tokens.Count && tokens[c].Type != TokenType.r_paren)
-			{ 
-				args.Add(Get(region,ref c,out bool u));
-				//c++;
+
+			//var argg = new Dictionary<string, Variable>();
+			//c++;
+			for (var i = 0; i < v.functioninfo.expected_args.Length; i++)
+			{
+				var g = Get(region, ref c, out bool s);
+				if (!s) return new() { [""] = nil };
+
+				args.Add(v.functioninfo.expected_args[i], g);
 			}
 
-			return args.ToArray();
+			return args;
 		}
 		public Variable Get(int region, ref int c, out bool m)
 		{
@@ -402,6 +377,42 @@ namespace guscript
 			var tokens = r.tokens;
 
 			var nil = new Variable(VariableType.nil, "");
+
+			Variable calc(ref int c, Variable v, out bool u, Token op) {
+				u = false;
+				c++;
+
+				var ro = Get(region, ref c, out bool h);
+				if (!h) return nil;
+
+				if (v.Type == ro.Type)
+				{
+					var left = int.Parse(v.value);
+					int right = int.Parse(ro.value);
+					if (op.cont == "/" && right == 0)
+					{
+						ErrorAnn($"Unable to divide by zero (pos {c})");
+						return nil;
+					}
+
+					var ret = new Variable(VariableType.num, (op.cont switch
+					{
+						"+" => left + right,
+						"-" => left - right,
+						"*" => left * right,
+						"/" => left / right,
+
+					}).ToString());
+					//c++;
+					u = true;
+					return ret;
+				}
+				else
+				{
+					ErrorAnn($"Unable to convert '{ro.value}' ({get_type(ro)}) to {get_type(v)} (pos {c})");
+					return nil;
+				}
+			}
 
 			if (tokens[c].Type == TokenType.str)
 			{
@@ -413,8 +424,42 @@ namespace guscript
 			{
 				m = true;
 				var u = new Variable(VariableType.num, tokens[c].cont);
+
 				c++;
+
+				if (tokens[c].Type == TokenType.op)
+				{
+					var op = tokens[c];
+					var s = calc(ref c, u, out bool y, op);
+					if (!y) { return nil; }
+
+					m = true;
+					return s;
+				}
+
+				//c++;
 				return u;
+			}
+			else if (tokens[c].Type == TokenType.l_paren)
+			{
+				c++;
+				var left = Get(region, ref c, out bool ss);
+				if (!ss) return nil;
+
+				c++;
+
+				if (tokens[c].Type == TokenType.op)
+				{
+					var op = tokens[c];
+					var s = calc(ref c, left, out bool y, op);
+					if (!y) { return nil; }
+
+					m = true;
+					return s;
+				}
+				//c++;
+				m = true;
+				return left;
 			}
 			else if (tokens[c].Type == TokenType.variable)
 			{
@@ -429,18 +474,24 @@ namespace guscript
 							return v;
 						}
 
-							var args = GetArgs(region, ref c, out bool h);
-						if (!h) { return nil; }
+						//if (!h) { return nil; }
 
-						if (args.Length > v.functioninfo.expected_args.Length)
-						{
-							ErrorAnn($"Provided too many args (pos {tokens[c].pos})");
-							return nil;
-						}
 						switch (v.functioninfo.functiontype)
 						{
 							case FunctionType.csfunction:
 								{
+									var args = GetArgs(region, ref c, v,out bool h);
+									if (!h) { return nil; }
+
+									if (args.Count > v.functioninfo.expected_args.Length)
+									{
+										ErrorAnn($"Provided too many args (pos {tokens[c].pos})");
+										return nil;
+									}
+									else if (args.Count < v.functioninfo.expected_args.Length) {
+										ErrorAnn($"Provided not enough args (pos {tokens[c].pos})");
+										return nil;
+									}
 									var u = (v.functioninfo.func.Invoke(args));
 									c++;
 									m = true;
@@ -449,19 +500,49 @@ namespace guscript
 								//break;
 							case FunctionType.guscriptfunction:
 								{
-									
+									var args = GetArgs(region, ref c, v, out bool h);
+									if (!h) { return nil; }
+
+									if (args.Count > v.functioninfo.expected_args.Length)
+									{
+										ErrorAnn($"Provided too many args (pos {tokens[c].pos})");
+										return nil;
+									}
+									else if (args.Count < v.functioninfo.expected_args.Length)
+									{
+										ErrorAnn($"Provided not enough args (pos {tokens[c].pos})");
+										return nil;
+									}
+									var u = Parse(v.functioninfo.region_link,args,out bool gg);
+									if (!gg) return nil;
+
+									c++;
+									m = true;
+									return u;
 								}
-								break;
+								//break;
 						}
 						c++;
 
-					} else {
+					} 
+					else {
 						var u = variables[tokens[c].cont];
 						c++;
+
+						if (tokens[c].Type == TokenType.op)
+						{
+							var op = tokens[c];
+							var s = calc(ref c, v, out bool y, op);
+							if (!y) { return nil; }
+
+							m = true;
+							return s;
+						}
+
 						m = true;
 						return u;
 					}
-					
+				
 				} else
 				{
 					ErrorAnn($"Unknown variable (pos {tokens[c].pos})");
@@ -475,9 +556,19 @@ namespace guscript
 			c++;
 			return nil;
 		}
-		public Variable Parse(int region) {
+		public string get_type(Variable variable) => variable.Type switch
+		{
+			VariableType.num => "number",
+			VariableType.str => "string",
+			VariableType.function => "func",
+
+			_ => "unknown"
+		};
+		public Variable Parse(int region,Dictionary<string, Variable> variables,out bool m) {
 			bool parsing = true;
 			int c = 0;
+			m = false;
+
 			var r = regions[region];
 			var tokens = r.tokens;
 			var nil = new Variable(VariableType.nil,"");
@@ -515,8 +606,8 @@ namespace guscript
 
 									c++;
 
-									var s = Get(region, ref c, out bool m);
-									if (!m) return nil;
+									var s = Get(region, ref c, out bool u);
+									if (!u) return nil;
 
 									if (!variables.ContainsKey(varname))
 									{
@@ -540,10 +631,10 @@ namespace guscript
 
 									c++;
 
-									var s = Get(region, ref c, out bool m);
+									var s = Get(region, ref c, out bool u);
 									s.ReadOnly = true;
 
-									if (!m) return nil;
+									if (!u) return nil;
 
 									if (!variables.ContainsKey(varname))
 									{
@@ -556,7 +647,7 @@ namespace guscript
 									}
 								}
 								break;
-					}
+						}
 						break;
 					case TokenType.variable:
 						
@@ -581,25 +672,64 @@ namespace guscript
 									//var args = GetArgs(tokens, ref c, out bool m);
 									//if (!m) { return; };
 
-									var args = GetArgs(region,ref c, out bool m);
-									if (!m) { return nil; }
+									c++;
+									/*if (tokens[c].Type != TokenType.l_paren)
+									{
+										m = true;
+										return v;
+									}*/
 
-									if (args.Length > variables[v].functioninfo.expected_args.Length) {
-										ErrorAnn($"Provided too many args (pos {tokens[c].pos})");
-										return nil;
-									} 
+									//if (!h) { return nil; }
+
 									switch (variables[v].functioninfo.functiontype)
 									{
-										case FunctionType.csfunction: {
-											variables[v].functioninfo.func.Invoke(args);
-										} break;
-										case FunctionType.guscriptfunction:
-										{
+										case FunctionType.csfunction:
+											{
+												var args = GetArgs(region, ref c, variables[v], out bool h);
+												if (!h) { return nil; }
 
-										}break;
+												if (args.Count > variables[v].functioninfo.expected_args.Length)
+												{
+													ErrorAnn($"Provided too many args (pos {tokens[c].pos})");
+													return nil;
+												}
+												else if (args.Count < variables[v].functioninfo.expected_args.Length)
+												{
+													ErrorAnn($"Provided not enough args (pos {tokens[c].pos})");
+													return nil;
+												}
+												variables[v].functioninfo.func.Invoke(args);
+												c++;
+												m = true;
+												//r eturn u;
+											}
+											break;
+										case FunctionType.guscriptfunction:
+											{
+												var args = GetArgs(region, ref c, variables[v], out bool h);
+												if (!h) { return nil; }
+
+												if (args.Count > variables[v].functioninfo.expected_args.Length)
+												{
+													ErrorAnn($"Provided too many args (pos {tokens[c].pos})");
+													return nil;
+												}
+												else if (args.Count < variables[v].functioninfo.expected_args.Length)
+												{
+													ErrorAnn($"Provided not enough args (pos {tokens[c].pos})");
+													return nil;
+												}
+												Parse(variables[v].functioninfo.region_link, args, out bool gg);
+												if (!gg) return nil;
+
+												c++;
+												m = true;
+												//return u;
+											}
+											break;
 									}
 									c++;
-									
+
 									//ConsoleLine("test");
 
 
@@ -613,9 +743,9 @@ namespace guscript
 
 									if (variables[v].Type == VariableType.num)
 									{
-										var u = variables[v];
-										u.value = (int.Parse(variables[v].value) + 1).ToString();
-										variables[v] = u;
+										var a = variables[v];
+										a.value = (int.Parse(variables[v].value) + 1).ToString();
+										variables[v] = a;
 										c++;
 									} else
 									{
@@ -632,9 +762,9 @@ namespace guscript
 
 									if (variables[v].Type == VariableType.num)
 									{
-										var u = variables[v];
-										u.value = (int.Parse(variables[v].value) - 1).ToString();
-										variables[v] = u;
+										var a = variables[v];
+										a.value = (int.Parse(variables[v].value) - 1).ToString();
+										variables[v] = a;
 										c++;
 									}
 									else
@@ -645,18 +775,22 @@ namespace guscript
 									break;
 
 								case TokenType.addto:
-									if (!variables[v].ReadOnly)
+									if (variables[v].ReadOnly)
 									{
-										if (variables[v].Type == VariableType.num)
+										ErrorAnn($"Variable '{v}' is read only (pos {tokens[c].pos})");
+										return nil;
+									}
+
+									if (variables[v].Type == VariableType.num)
 										{
 											c++;
 											var right = Get(region,ref c,out bool l);
 											if (!l) return nil;
 											if (right.Type == VariableType.num)
 											{
-												var u = variables[v];
-												u.value = (int.Parse(variables[v].value) + int.Parse(right.value)).ToString();
-												variables[v] = u;
+												var a = variables[v];
+												a.value = (int.Parse(variables[v].value) + int.Parse(right.value)).ToString();
+												variables[v] = a;
 												//c++;
 											}
 											else
@@ -670,9 +804,9 @@ namespace guscript
 										{
 											if (tokens[c + 1].Type == TokenType.str)
 											{
-												var u = variables[v];
-												u.value = variables[v].value + tokens[c + 1].cont;
-												variables[v] = u;
+												var a = variables[v];
+												a.value = variables[v].value + tokens[c + 1].cont;
+												variables[v] = a;
 												c++;
 											}
 											else
@@ -687,49 +821,59 @@ namespace guscript
 											ErrorAnn($"Variable '{v}' is not a number (pos {tokens[c - 1].pos})");
 											return nil;
 										}
-									}
-									else {
-										ErrorAnn($"Variable '{v}' is read only (pos {tokens[c].pos})");
-										return nil;
-									}
-
 									break;
 								case TokenType.subto:
-									if (variables[v].ReadOnly)
 									{
-										ErrorAnn($"Variable '{v}' is read only (pos {tokens[c].pos})");
-										return nil;
-									}
-
-									if (variables[v].Type == VariableType.num)
-									{
-										if (tokens[c + 1].Type == TokenType.number)
+										if (variables[v].ReadOnly)
 										{
-											var u = variables[v];
-											u.value = (int.Parse(variables[v].value) - int.Parse(tokens[c + 1].cont)).ToString();
-											variables[v] = u;
+											ErrorAnn($"Variable '{v}' is read only (pos {tokens[c].pos})");
+											return nil;
+										}
+
+										if (variables[v].Type == VariableType.num)
+										{
+											c++;
+											var right = Get(region, ref c, out bool l);
+											if (!l) return nil;
+											if (right.Type == VariableType.num)
+											{
+												var a = variables[v];
+												a.value = (int.Parse(variables[v].value) + int.Parse(right.value)).ToString();
+												variables[v] = a;
+												//c++;
+											}
+											else
+											{
+												ErrorAnn($"Identifier '{right.value}' is not a number (pos {tokens[c + 1].pos})");
+												return nil;
+											}
 											//c++;
 										}
 										else
 										{
-											ErrorAnn($"Identifier '{tokens[c + 1].cont}' is not a number (pos {tokens[c + 1].pos})");
+											ErrorAnn($"Variable '{v}' is not a number (pos {tokens[c - 1].pos})");
 											return nil;
 										}
-										//c++;
 									}
-									else
-									{
-										ErrorAnn($"Variable '{v}' is not a number (pos {tokens[c - 1].pos})");
-										return nil;
-									}
-
 									break;
 
 								case TokenType.op_define:
-									c++;
+									{
+										c++;
 
+										var right = Get(region, ref c, out bool h);
+										//1.ToString();
+										if (!h) return nil;
 
-
+										if (variables[v].Type == right.Type)
+										{
+											variables[v] = right;
+										} else
+										{
+											ErrorAnn($"Identifier {right.value} is not a {get_type(variables[v])}");
+											return nil;
+										}
+									}
 									break;
 								default:
 									ErrorAnn($"Expected Identifier (pos {tokens[c].pos})");
@@ -743,6 +887,59 @@ namespace guscript
 						}
 
 						break;
+					case TokenType.retuurn:
+						{
+							c++;
+
+							var ret = Get(region,ref c,out bool u);
+							if (!u) return nil;
+							
+							m = true;
+							return ret;
+						}
+
+					case TokenType.function_defining:
+						{
+							if (!Expect(TokenType.variable)) return nil;
+							string funcname = tokens[c].cont;
+							if (!Expect(TokenType.l_paren)) return nil;
+							c++;
+
+							Variable func = new Variable();
+							List<string> args = new();
+							while (c < tokens.Count && tokens[c].Type != TokenType.r_paren)
+							{
+								if (tokens[c].Type == TokenType.comma) continue;
+								args.Add(tokens[c].cont);
+								c++;
+							}
+							func.Type = VariableType.function;
+							func.functioninfo.expected_args = args.ToArray();
+							func.functioninfo.functiontype = FunctionType.guscriptfunction;
+							c++;
+
+							if (tokens[c].Type != TokenType.call)
+							{
+								ErrorAnn($"Expected function identifier (pos {c})");
+								return nil;
+							}
+							func.functioninfo.region_link = int.Parse(tokens[c].cont);
+							func.ReadOnly = true;
+
+							c++;
+
+							if (!variables.ContainsKey(funcname))
+							{
+								variables.Add(funcname,func);
+							} else
+							{
+								ErrorAnn($"Function '{funcname}' is already declared (pos {tokens[c].pos})");
+								return nil;
+							}
+
+						}
+						break;
+						//break;
 					default:
 						ErrorAnn($"Unexpected '{tokens[c].cont}' (pos {tokens[c].pos})");
 						parsing = false;
