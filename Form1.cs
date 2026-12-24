@@ -145,7 +145,7 @@ namespace guscript
 			
 			public Variable(VariableType type,string cont) { value = cont; Type = type; }
 		}
-		public Dictionary<string,Variable> variables = new Dictionary<string,Variable>();
+		//public Dictionary<string,Variable> variables = new Dictionary<string,Variable>();
 		public void ErrorAnn(string str) {
 			richTextBox1.Text += $"\n -- ERROR: {str}";
 		}
@@ -156,7 +156,7 @@ namespace guscript
 			public List<Token> tokens = new();
 			public int Parent;
 			public List<int> children = new();
-			public List<int> local_variables = new();
+			public Dictionary<string, Variable> variables = new();
 			public Region(int _parent)
 			{
 				Parent = _parent;
@@ -214,20 +214,23 @@ namespace guscript
 			richTextBox1.Text = "";
 			about = "";
 
-			variables.Clear();
 			regions.Clear();
+			
+			Tokens = RawLex(input_pole.Text);
+			current_token = 0;
+			RegionLex(0);
 
 			foreach (var item in built_in)
 			{
-				variables.Add(item.name,item.variable);
+				regions[0].variables.Add(item.name,item.variable);
 			}
 
-			current_token = 0;
-			Tokens = RawLex(input_pole.Text);
+			
+			
 
 			//regions = LexRegions(tokens.ToArray());
-			RegionLex(0);
-			Parse(0, variables,out bool h);
+			
+			Parse(0,out bool h);
 
 			richTextBox1.Text += $"\n{about}";
 		}
@@ -362,6 +365,7 @@ namespace guscript
 			//c++;
 			for (var i = 0; i < v.functioninfo.expected_args.Length; i++)
 			{
+				if (tokens[c].Type == TokenType.comma) c++;
 				var g = Get(region, ref c, out bool s);
 				if (!s) return new() { [""] = nil };
 
@@ -375,6 +379,7 @@ namespace guscript
 			m = false;
 			var r = regions[region];
 			var tokens = r.tokens;
+			var variables = r.variables;
 
 			var nil = new Variable(VariableType.nil, "");
 
@@ -513,8 +518,16 @@ namespace guscript
 										ErrorAnn($"Provided not enough args (pos {tokens[c].pos})");
 										return nil;
 									}
-									var u = Parse(v.functioninfo.region_link,args,out bool gg);
+
+									foreach (var arg in args)
+									{
+										regions[v.functioninfo.region_link].variables.Add(arg.Key, arg.Value);
+									}
+									
+									var u = Parse(v.functioninfo.region_link, out bool gg);
 									if (!gg) return nil;
+
+									regions[v.functioninfo.region_link].variables.Clear();
 
 									c++;
 									m = true;
@@ -564,13 +577,14 @@ namespace guscript
 
 			_ => "unknown"
 		};
-		public Variable Parse(int region,Dictionary<string, Variable> variables,out bool m) {
+		public Variable Parse(int region,out bool m) {
 			bool parsing = true;
 			int c = 0;
 			m = false;
 
 			var r = regions[region];
 			var tokens = r.tokens;
+			var variables = r.variables;
 			var nil = new Variable(VariableType.nil,"");
 
 			bool Expect(TokenType exptype)
@@ -612,7 +626,7 @@ namespace guscript
 									if (!variables.ContainsKey(varname))
 									{
 										variables.Add(varname, s);
-										r.local_variables.Add(variables.Count - 1);
+										//variables.Add(variables.Count - 1);
 									}
 									else
 									{
@@ -639,7 +653,7 @@ namespace guscript
 									if (!variables.ContainsKey(varname))
 									{
 										variables.Add(varname, s);
-										r.local_variables.Add(variables.Count - 1);
+										//r.local_variables.Add(variables.Count - 1);
 									}
 									else
 									{
@@ -672,7 +686,7 @@ namespace guscript
 									//var args = GetArgs(tokens, ref c, out bool m);
 									//if (!m) { return; };
 
-									c++;
+									//c++;
 									/*if (tokens[c].Type != TokenType.l_paren)
 									{
 										m = true;
@@ -700,7 +714,7 @@ namespace guscript
 												}
 												variables[v].functioninfo.func.Invoke(args);
 												c++;
-												m = true;
+												//m = true;
 												//r eturn u;
 											}
 											break;
@@ -719,11 +733,17 @@ namespace guscript
 													ErrorAnn($"Provided not enough args (pos {tokens[c].pos})");
 													return nil;
 												}
-												Parse(variables[v].functioninfo.region_link, args, out bool gg);
+												foreach (var arg in args)
+												{
+													regions[variables[v].functioninfo.region_link].variables.Add(arg.Key,arg.Value);
+												}
+												Parse(variables[v].functioninfo.region_link, out bool gg);
 												if (!gg) return nil;
 
+												regions[variables[v].functioninfo.region_link].variables.Clear();
+
 												c++;
-												m = true;
+												//m = true;
 												//return u;
 											}
 											break;
@@ -909,7 +929,11 @@ namespace guscript
 							List<string> args = new();
 							while (c < tokens.Count && tokens[c].Type != TokenType.r_paren)
 							{
-								if (tokens[c].Type == TokenType.comma) continue;
+								if (tokens[c].Type == TokenType.comma)
+								{
+									c++;
+									continue;
+								}
 								args.Add(tokens[c].cont);
 								c++;
 							}
