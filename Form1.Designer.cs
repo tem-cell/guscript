@@ -31,7 +31,8 @@
 			input_pole = new RichTextBox();
 			button1 = new Button();
 			richTextBox1 = new RichTextBox();
-			listBox1 = new ListBox();
+			richTextBox2 = new RichTextBox();
+			label1 = new Label();
 			SuspendLayout();
 			// 
 			// input_pole
@@ -48,7 +49,7 @@
 			button1.Name = "button1";
 			button1.Size = new Size(112, 34);
 			button1.TabIndex = 1;
-			button1.Text = "button1";
+			button1.Text = "Parse";
 			button1.UseVisualStyleBackColor = true;
 			button1.Click += button1_Click;
 			// 
@@ -61,26 +62,37 @@
 			richTextBox1.TabIndex = 2;
 			richTextBox1.Text = "";
 			// 
-			// listBox1
+			// richTextBox2
 			// 
-			listBox1.FormattingEnabled = true;
-			listBox1.Location = new Point(763, 37);
-			listBox1.Name = "listBox1";
-			listBox1.Size = new Size(169, 379);
-			listBox1.TabIndex = 3;
+			richTextBox2.Location = new Point(582, 22);
+			richTextBox2.Name = "richTextBox2";
+			richTextBox2.Size = new Size(405, 454);
+			richTextBox2.TabIndex = 3;
+			richTextBox2.Text = "";
+			// 
+			// label1
+			// 
+			label1.AutoSize = true;
+			label1.Location = new Point(914, 479);
+			label1.Name = "label1";
+			label1.Size = new Size(73, 25);
+			label1.TabIndex = 4;
+			label1.Text = "console";
 			// 
 			// Form1
 			// 
 			AutoScaleDimensions = new SizeF(10F, 25F);
 			AutoScaleMode = AutoScaleMode.Font;
 			ClientSize = new Size(999, 576);
-			Controls.Add(listBox1);
+			Controls.Add(label1);
+			Controls.Add(richTextBox2);
 			Controls.Add(richTextBox1);
 			Controls.Add(button1);
 			Controls.Add(input_pole);
 			Name = "Form1";
 			Text = "Form1";
 			ResumeLayout(false);
+			PerformLayout();
 		}
 
 		#endregion
@@ -88,6 +100,7 @@
 		private RichTextBox input_pole;
 		private Button button1;
 		private RichTextBox richTextBox1;
-		private ListBox listBox1;
+		private RichTextBox richTextBox2;
+		private Label label1;
 	}
 }
